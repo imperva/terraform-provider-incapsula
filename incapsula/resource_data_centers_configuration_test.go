@@ -13,6 +13,7 @@ import (
 const dataCentersConfigurationResource = "incapsula_data_centers_configuration"
 const dataCentersConfigurationName = "testacc-terraform-data-centers-configuration"
 const dataCentersConfigurationResourceName = dataCentersConfigurationResource + "." + dataCentersConfigurationName
+const dataCenterName = "Example data center"
 
 func TestAccIncapsulaDataCentersConfiguration_Basic(t *testing.T) {
 	log.Printf("======================== BEGIN TEST ========================")

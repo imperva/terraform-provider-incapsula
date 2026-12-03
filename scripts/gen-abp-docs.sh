@@ -42,7 +42,7 @@ tfplugindocs generate \
   --rendered-website-dir "$GEN_DIR"
 
 # Transform a single generated file into the legacy layout and write it to $2.
-# Rewrites the front matter to match website/docs/r/abp_websites.markdown:
+# Rewrites the front matter to the legacy website/docs layout:
 #   - drop the tfplugindocs generator comment
 #   - force subcategory to "Advanced Bot Protection"
 #   - add layout: "incapsula"
@@ -97,12 +97,6 @@ copy_kind() {
   shopt -s nullglob
   for src in "$GEN_DIR/$gen_sub"/*abp_*.md; do
     base="$(basename "${src%.md}")"          # e.g. abp_site
-
-    # `incapsula_abp_websites` has a hand-written doc; never regenerate it.
-    if [ "$base" = "abp_websites" ]; then
-      echo "  IGNORE $base — excluded from generation"
-      continue
-    fi
 
     stem="$target_dir/$base"
 

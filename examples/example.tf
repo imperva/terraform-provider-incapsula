@@ -65,26 +65,40 @@ resource "incapsula_custom_certificate" "custom-certificate" {
 # Data Center
 ####################################################################
 
-resource "incapsula_data_center" "example-data-center-test" {
-  site_id        = incapsula_site.example-site.id
-  name           = "Example data center test"
-  server_address = "8.8.4.8"
-  is_content     = "true"
+resource "incapsula_data_centers_configuration" "example-data-centers-configuration" {
+  site_id       = incapsula_site.example-site.id
+  site_topology = "MULTIPLE_DC"
+
+  data_center {
+    name       = "Example data center test"
+    is_content = true
+
+    origin_server {
+      address   = "8.8.4.8"
+      is_active = true
+    }
+  }
+
+  data_center {
+    name       = "Example data center"
+    is_content = true
+
+    origin_server {
+      address   = "8.8.4.4"
+      is_active = true
+    }
+
+    origin_server {
+      address   = "4.4.4.4"
+      is_active = true
+    }
+  }
 }
 
-resource "incapsula_data_center" "example-data-center" {
-  site_id        = incapsula_site.example-site.id
-  name           = "Example data center"
-  server_address = "8.8.4.4"
-  is_content     = "true"
-}
-
-# Data Center Servers
-resource "incapsula_data_center_server" "example-data-center-server" {
-  dc_id          = incapsula_data_center.example-data-center.id
-  site_id        = incapsula_site.example-site.id
-  server_address = "4.4.4.4"
-  is_standby     = "false"
+data "incapsula_data_center" "example-data-center" {
+  site_id              = incapsula_data_centers_configuration.example-data-centers-configuration.id
+  filter_by_is_content = true
+  filter_by_name       = "Example data center"
 }
 
 ###################################################################
@@ -585,7 +599,7 @@ resource "incapsula_incap_rule" "example-incap-rule-fwd-to-data-center" {
   site_id = incapsula_site.example-site.id
   action  = "RULE_ACTION_FORWARD_TO_DC"
   filter  = "Full-URL == \"/someurl\""
-  dc_id   = incapsula_data_center.example-data-center.id
+  dc_id   = data.incapsula_data_center.example-data-center.id
 }
 
 # Incap Rule: Redirect (ADR)
