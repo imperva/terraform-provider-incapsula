@@ -28,7 +28,7 @@ Imperva for AWS security guides for the full set of arguments.
 
 The following resources do not apply to Imperva for Google Cloud sites (`type = "PUBLIC_CLOUD"` and `cloud_type = "GCP"`):
 
-* `incapsula_data_center`, `incapsula_data_center_server`, and `incapsula_data_centers_configuration` - Imperva for Google Cloud does not use Cloud WAF data center configuration to route traffic to your origin.
+* `incapsula_data_centers_configuration` - Imperva for Google Cloud does not use Cloud WAF data center configuration to route traffic to your origin.
 * CDN and caching resources (`incapsula_site_cache_configuration`, `incapsula_cache_rule`) - Imperva for Google Cloud does not use Cloud WAF content delivery or caching.
 * Certificate resources (`incapsula_custom_certificate`, `incapsula_managed_certificate_settings`, `incapsula_site_ssl_settings`) - Imperva for Google Cloud does not use Cloud WAF certificate management.
 
