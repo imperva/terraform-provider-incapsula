@@ -1,3 +1,19 @@
+## 4.0.0 (Dec 6, 2026)
+
+BREAKING CHANGES:
+- Removed the deprecated resources below. Configurations that use them must move to the replacement resource and drop the old resources from state (`terraform state rm`) before upgrading ([#720](https://github.com/imperva/terraform-provider-incapsula/pull/720))
+  - `incapsula_data_center`: use `incapsula_data_centers_configuration`
+  - `incapsula_data_center_server`: use `incapsula_data_centers_configuration`
+  - `incapsula_origin_pop`: use `incapsula_data_centers_configuration`
+  - `incapsula_abp_websites`: use `incapsula_abp_site`
+- `incapsula_api_client`: `expiration_date` is now required. Configurations that leave it out fail to plan ([#717](https://github.com/imperva/terraform-provider-incapsula/pull/717))
+
+FEATURES:
+* **New Attribute:** `incapsula_site_ssl_settings`: `origin_pqc_enabled` turns on Post-Quantum Cryptography for Imperva-to-origin connections ([#718](https://github.com/imperva/terraform-provider-incapsula/pull/718))
+
+IMPROVEMENTS:
+- Examples now use `incapsula_data_centers_configuration` with the `incapsula_data_center` data source ([#720](https://github.com/imperva/terraform-provider-incapsula/pull/720))
+
 ## 3.44.1 (Nov 22, 2026)
 
 IMPROVEMENTS:
