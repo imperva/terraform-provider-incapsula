@@ -32,6 +32,11 @@ type Config struct {
 	// API V2
 	// Same as revision 2 but with a different subdomain
 	BaseURLAPI string
+
+	// Sub-account ID (caid) for Advanced Bot Protection (ABP) requests. When set, every
+	// botmanagement request carries ?caid=<id>, so a parent-account API key can manage the
+	// ABP objects of that sub-account. Zero means the API key's own account.
+	AbpSubAccountID int
 }
 
 var missingAPIIDMessage = "API Identifier (api_id) must be provided"
