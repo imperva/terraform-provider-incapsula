@@ -238,9 +238,27 @@ func SetHeaders(c *Client, req *http.Request, contentType string, operation stri
 	}
 }
 
+// applyAbpSubAccount adds the caid query parameter to Advanced Bot Protection (ABP)
+// requests when the provider is configured with abp_sub_account_id, so a parent-account
+// API key reaches that sub-account's ABP account. A caid already on the request is kept.
+func (c *Client) applyAbpSubAccount(req *http.Request) {
+	if c.config == nil || c.config.AbpSubAccountID == 0 || req.URL == nil ||
+		!strings.Contains(req.URL.Path, "/botmanagement/") {
+		return
+	}
+	q := req.URL.Query()
+	if q.Get("caid") != "" {
+		return
+	}
+	q.Set("caid", strconv.Itoa(c.config.AbpSubAccountID))
+	req.URL.RawQuery = q.Encode()
+}
+
 func (c *Client) executeRequest(req *http.Request) (*http.Response, error) {
 	var resp *http.Response
 	var err error
+
+	c.applyAbpSubAccount(req)
 
 	for attempt := 0; attempt <= maxRetries; attempt++ {
 		if attempt > 0 {

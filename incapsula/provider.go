@@ -1,7 +1,13 @@
 package incapsula
 
 import (
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
 var baseURL string
@@ -32,6 +38,10 @@ func init() {
 		"base_url_rev_3": "The base URL (revision 3) for API operations. Used for provider development.",
 
 		"base_url_api": "The base URL (same as v2 but with different subdomain) for API operations. Used for provider development.",
+
+		"abp_sub_account_id": "The sub-account ID (caid) to use for Advanced Bot Protection (ABP) resources and data sources. " +
+			"Sent as the caid query parameter on every ABP request, so a parent-account API key can manage a sub-account's ABP objects. " +
+			"Use one aliased provider per sub-account. Can be set via INCAPSULA_ABP_SUB_ACCOUNT_ID.",
 	}
 }
 
@@ -43,6 +53,8 @@ func providerConfigure(d *schema.ResourceData, terraformVersion string) (interfa
 		BaseURLRev2: d.Get("base_url_rev_2").(string),
 		BaseURLRev3: d.Get("base_url_rev_3").(string),
 		BaseURLAPI:  d.Get("base_url_api").(string),
+
+		AbpSubAccountID: d.Get("abp_sub_account_id").(int),
 	}
 
 	return config.Client()
@@ -87,6 +99,14 @@ func Provider() *schema.Provider {
 				Optional:    true,
 				DefaultFunc: schema.EnvDefaultFunc("INCAPSULA_BASE_URL_API", baseURLAPI),
 				Description: descriptions["base_url_api"],
+			},
+
+			"abp_sub_account_id": {
+				Type:         schema.TypeInt,
+				Optional:     true,
+				DefaultFunc:  abpSubAccountIDFromEnv,
+				ValidateFunc: validation.IntAtLeast(0),
+				Description:  descriptions["abp_sub_account_id"],
 			},
 		},
 
@@ -202,4 +222,17 @@ func Provider() *schema.Provider {
 	}
 
 	return provider
+}
+
+// abpSubAccountIDFromEnv reads INCAPSULA_ABP_SUB_ACCOUNT_ID as an integer (0 when unset).
+func abpSubAccountIDFromEnv() (interface{}, error) {
+	v := strings.TrimSpace(os.Getenv("INCAPSULA_ABP_SUB_ACCOUNT_ID"))
+	if v == "" {
+		return 0, nil
+	}
+	id, err := strconv.Atoi(v)
+	if err != nil {
+		return nil, fmt.Errorf("INCAPSULA_ABP_SUB_ACCOUNT_ID must be an integer: %w", err)
+	}
+	return id, nil
 }

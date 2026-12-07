@@ -44,3 +44,19 @@ The following arguments are supported:
   specified with the `INCAPSULA_API_ID` shell environment variable.
 * `api_key` - (Required) The Incapsula API key. This can also be specified with the 
   `INCAPSULA_API_KEY` shell environment variable.
+* `abp_sub_account_id` - (Optional) The sub-account ID (`caid`) for Advanced Bot Protection (ABP)
+  resources and data sources. When set, every ABP request carries `?caid=<id>`, so a
+  parent-account API key can manage that sub-account's ABP objects. Use one aliased provider
+  per sub-account. This can also be specified with the `INCAPSULA_ABP_SUB_ACCOUNT_ID` shell
+  environment variable. Other resources are unaffected.
+
+```hcl
+provider "incapsula" {
+  alias              = "sub_account"
+  abp_sub_account_id = 1234567
+}
+
+data "incapsula_abp_account" "sub" {
+  provider = incapsula.sub_account
+}
+```
