@@ -1,3 +1,8 @@
+## 4.1.0 (Dec 14, 2026)
+
+FEATURES:
+* **New Provider Argument:** `abp_sub_account_id` (env `INCAPSULA_ABP_SUB_ACCOUNT_ID`) lets a parent-account API key read and manage the Advanced Bot Protection (ABP) resources of a sub-account. When it is set, every ABP request carries `caid=<id>`. A `caid` set explicitly on a request is kept, and requests to other APIs are unchanged. Use one aliased provider per sub-account ([#723](https://github.com/imperva/terraform-provider-incapsula/pull/723))
+
 ## 4.0.0 (Dec 6, 2026)
 
 BREAKING CHANGES:
