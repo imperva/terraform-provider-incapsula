@@ -114,6 +114,7 @@ func Provider() *schema.Provider {
 			"incapsula_gcp_psc_target":                  dataSourceIncapsulaGcpPscTarget(),
 			"incapsula_gcp_domains":                     dataSourceIncapsulaGcpDomains(),
 			"incapsula_gcp_regions":                     dataSourceIncapsulaGcpRegions(),
+			"incapsula_imperva_aws_account_id":          dataSourceIncapsulaImpervaAwsAccountId(),
 			"incapsula_role_abilities":                  dataSourceRoleAbilities(),
 			"incapsula_data_center":                     dataSourceDataCenter(),
 			"incapsula_account_data":                    dataSourceAccountData(),

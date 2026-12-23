@@ -269,6 +269,11 @@ const CreateCloudOriginDomain = "create_cloud_origin_domain"
 const ReadCloudOriginDomain = "read_cloud_origin_domain"
 const DeleteCloudOriginDomain = "delete_cloud_origin_domain"
 
+// Not "read_*", so client.go retries this POST only on 429 or an HTML 5xx; resource Create retries a JSON 503.
+// The read_imperva_aws_account_id GET is retried on any 5xx because it is a GET, whatever its name.
+const ValidateVpcOrigins = "validate_vpc_origins"
+const ReadImpervaAwsAccountId = "read_imperva_aws_account_id"
+
 const ReadGcpPscTarget = "read_gcp_psc_target"
 const ReadGcpRegions = "read_gcp_regions"
 const ReadSiteDomains = "read_site_domains"

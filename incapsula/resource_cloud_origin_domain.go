@@ -2,15 +2,30 @@ package incapsula
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net"
+	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
+
+const vpcOriginIDMaxLength = 64
+
+var vpcOriginIDPattern = regexp.MustCompile(`^vo_[A-Za-z0-9]+$`)
+
+// Codes for a RAM share that Imperva cannot see yet; every other code is final.
+var retryableVpcOriginCodes = map[string]bool{
+	"RAM_INVITATION_NOT_FOUND":  true,
+	"VPC_ORIGIN_NOT_ACCESSIBLE": true,
+}
 
 func resourceCloudOriginDomain() *schema.Resource {
 	return &schema.Resource{
@@ -19,6 +34,9 @@ func resourceCloudOriginDomain() *schema.Resource {
 		DeleteContext: resourceCloudOriginDomainDelete,
 		Importer: &schema.ResourceImporter{
 			StateContext: resourceCloudOriginDomainImport,
+		},
+		Timeouts: &schema.ResourceTimeout{
+			Create: schema.DefaultTimeout(5 * time.Minute),
 		},
 		CustomizeDiff: func(ctx context.Context, d *schema.ResourceDiff, m interface{}) error {
 			if d.Id() == "" {
@@ -100,6 +118,23 @@ func resourceCloudOriginDomain() *schema.Resource {
 				Required:    true,
 				ForceNew:    true,
 			},
+			"vpc_origin_id": {
+				Description:  "ID of the AWS CloudFront VPC origin (vo_...) shared with Imperva through AWS RAM. When set, the origin is private. A change replaces the resource.",
+				Type:         schema.TypeString,
+				Optional:     true,
+				ForceNew:     true,
+				ValidateFunc: validateVpcOriginID,
+			},
+			"origin_type": {
+				Description: "The origin type: PUBLIC or PRIVATE.",
+				Type:        schema.TypeString,
+				Computed:    true,
+			},
+			"status": {
+				Description: "The status of a private origin, for example ACTIVE. Empty for public origins.",
+				Type:        schema.TypeString,
+				Computed:    true,
+			},
 			"imperva_origin_domain": {
 				Description: "The Imperva-managed origin domain that is used to route traffic to the cloud origin.",
 				Type:        schema.TypeString,
@@ -117,6 +152,72 @@ func resourceCloudOriginDomain() *schema.Resource {
 			},
 		},
 	}
+}
+
+// An empty value means a public origin.
+func validateVpcOriginID(val interface{}, key string) (warns []string, errs []error) {
+	vpcOriginID := val.(string)
+	if vpcOriginID == "" {
+		return
+	}
+
+	if len(vpcOriginID) > vpcOriginIDMaxLength {
+		errs = append(errs, fmt.Errorf("%q must be maximum %d characters, got: %d characters", key, vpcOriginIDMaxLength, len(vpcOriginID)))
+		return
+	}
+
+	if !vpcOriginIDPattern.MatchString(vpcOriginID) {
+		errs = append(errs, fmt.Errorf("%q must be an AWS CloudFront VPC origin ID matching %s, got: %s", key, vpcOriginIDPattern.String(), vpcOriginID))
+	}
+
+	return
+}
+
+// vpcOriginNotReadyError marks a retryable error, because RetryContext returns the last error and not the timeout.
+type vpcOriginNotReadyError struct {
+	err error
+}
+
+func (e *vpcOriginNotReadyError) Error() string { return e.err.Error() }
+func (e *vpcOriginNotReadyError) Unwrap() error { return e.err }
+
+// classifyVpcOriginValidation returns nil when vpcOriginID can be used, otherwise a retryable or final error.
+func classifyVpcOriginValidation(vpcOriginID string, results []VpcOriginValidationResult, err error) *resource.RetryError {
+	if err != nil {
+		var reqErr *CloudOriginRequestError
+		if errors.As(err, &reqErr) && reqErr.StatusCode == http.StatusServiceUnavailable {
+			return resource.RetryableError(&vpcOriginNotReadyError{err: err})
+		}
+		return resource.NonRetryableError(err)
+	}
+
+	for _, result := range results {
+		if result.VpcOriginId != vpcOriginID {
+			continue
+		}
+		if result.Valid {
+			return nil
+		}
+		resultErr := fmt.Errorf("vpc_origin_id %q cannot be used: %s: %s", vpcOriginID, result.Code, result.Detail)
+		if retryableVpcOriginCodes[result.Code] {
+			return resource.RetryableError(&vpcOriginNotReadyError{err: resultErr})
+		}
+		return resource.NonRetryableError(resultErr)
+	}
+
+	return resource.NonRetryableError(fmt.Errorf("vpc_origin_id %q cannot be used: the validation response has no result for it", vpcOriginID))
+}
+
+// vpcOriginValidationError adds the timeout to an error that was still retryable when the retries stopped.
+func vpcOriginValidationError(vpcOriginID string, timeout time.Duration, err error) error {
+	var notReady *vpcOriginNotReadyError
+	var timeoutErr *resource.TimeoutError
+	if errors.As(err, &notReady) || errors.As(err, &timeoutErr) {
+		return fmt.Errorf("timed out after %s waiting for vpc_origin_id %q to become usable, last error: %s. "+
+			"If the AWS RAM share needs more time, increase the create timeout, for example timeouts { create = \"15m\" }",
+			timeout, vpcOriginID, err)
+	}
+	return err
 }
 
 func parseCloudOriginID(id string) (accountID string, siteID int, originID int, err error) {
@@ -152,10 +253,31 @@ func resourceCloudOriginDomainCreate(ctx context.Context, d *schema.ResourceData
 	region := d.Get("region").(string)
 	port := d.Get("port").(int)
 	sslProtocol := d.Get("origin_ssl_protocol").(string)
+	vpcOriginID, _ := d.Get("vpc_origin_id").(string)
+
+	if vpcOriginID != "" {
+		log.Printf("[INFO] Validating VPC origin: %s for cloud origin domain: %s for site: %d\n", vpcOriginID, domain, siteID)
+
+		timeout := d.Timeout(schema.TimeoutCreate)
+		err := resource.RetryContext(ctx, timeout, func() *resource.RetryError {
+			results, err := client.ValidateVpcOrigins(accountID, []string{vpcOriginID})
+			retryErr := classifyVpcOriginValidation(vpcOriginID, results, err)
+			if retryErr != nil && retryErr.Retryable {
+				log.Printf("[WARN] VPC origin: %s is not usable yet, retrying: %s\n", vpcOriginID, retryErr.Err)
+			}
+			return retryErr
+		})
+		if err != nil {
+			if ctx.Err() == nil {
+				err = vpcOriginValidationError(vpcOriginID, timeout, err)
+			}
+			return diag.Errorf("[ERROR] Could not create Incapsula cloud origin domain: %s for site: %d: %s\n", domain, siteID, err)
+		}
+	}
 
 	log.Printf("[INFO] Creating Incapsula cloud origin domain: %s for site: %d\n", domain, siteID)
 
-	response, err := client.CreateCloudOriginDomain(siteID, accountID, domain, region, port, sslProtocol)
+	response, err := client.CreateCloudOriginDomain(siteID, accountID, domain, region, port, sslProtocol, vpcOriginID)
 	if err != nil {
 		return diag.Errorf("[ERROR] Could not create Incapsula cloud origin domain: %s for site: %d: %s\n", domain, siteID, err)
 	}
@@ -199,6 +321,9 @@ func resourceCloudOriginDomainRead(ctx context.Context, d *schema.ResourceData, 
 	d.Set("region", origin.Region)
 	d.Set("port", origin.OriginConfig.Port)
 	d.Set("origin_ssl_protocol", origin.OriginConfig.OriginSslProtocol)
+	d.Set("vpc_origin_id", origin.OriginConfig.VpcOriginId)
+	d.Set("origin_type", origin.OriginType)
+	d.Set("status", origin.Status)
 	d.Set("imperva_origin_domain", origin.ImpervaOriginDomain)
 	d.Set("created_at", origin.CreatedAt)
 	d.Set("updated_at", origin.UpdatedAt)
